@@ -66,7 +66,15 @@ class InstallerTests(unittest.TestCase):
         self.enterContext(patch.object(bootstrap, "check_platform"))
         self.enterContext(patch.object(bootstrap, "ensure_ffmpeg"))
         self.enterContext(patch.object(bootstrap, "project_python", return_value=True))
-        self.enterContext(patch.dict(os.environ, PIP_TARGET="global", PIP_EXTRA_INDEX_URL="other"))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                PIP_TARGET="global",
+                PIP_EXTRA_INDEX_URL="other",
+                HF_TOKEN="sentinel",
+                FFREPORT="sentinel",
+            )
+        )
         for engine, diarization in (("openai", False), ("faster", False), ("faster", True)):
             with (
                 self.subTest(engine=engine, diarization=diarization),
@@ -82,6 +90,8 @@ class InstallerTests(unittest.TestCase):
                     self.root / "requirements-faster.txt" in command, engine == "faster"
                 )
                 self.assertEqual(self.root / "requirements-diarization.txt" in command, diarization)
+                self.assertNotIn("HF_TOKEN", kwargs["env"])
+                self.assertNotIn("FFREPORT", kwargs["env"])
                 self.assertNotIn("PIP_TARGET", kwargs["env"])
                 self.assertNotIn("PIP_EXTRA_INDEX_URL", kwargs["env"])
 

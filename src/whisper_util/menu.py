@@ -1,11 +1,13 @@
 """Guía de modelos y menú de terminal. No se importa ningún motor nativo aquí."""
 
 import importlib
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 from . import engines
+from .batch import local_path
 from .config import PROFILES, ROOT, VOICE_MODES, default_engine, make_options
 from .diagnostics import available_memory, package_version
 from .types import Options
@@ -26,8 +28,11 @@ def recommend(engine: str) -> str:
     memory = available_memory()
     if memory is not None and memory < 3 * 2**30:
         return "tiny"
-    if memory and memory >= 5 * 2**30 and "small" in engines.cached_models(engine):
+    local = engines.cached_models(engine)
+    if memory and memory >= 5 * 2**30 and "small" in local:
         return "small"
+    if "base" not in local and "tiny" in local:
+        return "tiny"
     return "base"
 
 
@@ -66,6 +71,18 @@ def _select_engine(values: dict, engine: str) -> None:
     values["motor"] = engine
 
 
+def _dropped_paths(value: str) -> list[Path]:
+    """Acepta una ruta literal o varias rutas pegadas por el gestor de archivos."""
+    path = Path(value).expanduser()
+    if local_path(path, strict=False).exists():
+        return [path]
+    parts = shlex.split(value, posix=sys.platform != "win32")
+    paths = [Path(part.strip('"')).expanduser() for part in parts if part.strip('"')]
+    if paths and all(local_path(item, strict=False).exists() for item in paths):
+        return paths
+    raise ValueError("No se encontró la ruta. Comprueba el nombre del archivo o carpeta.")
+
+
 def _custom(values: dict, args) -> dict:
     current = make_options(values)
     engines_here = engines.available_engines()
@@ -88,9 +105,9 @@ def _custom(values: dict, args) -> dict:
     for mode in VOICE_MODES:
         values[mode] = mode == speakers
     make_options(values)
-    path = input("Archivo o carpeta (Enter para conservar la entrada) ").strip().strip('"')
+    path = input("Rutas de archivos o carpetas (Enter para conservar la entrada) ").strip()
     if path:
-        args.paths = [Path(path).expanduser()]
+        args.paths = _dropped_paths(path)
         args.input = None
     args.reprocesar = _yes(
         "¿Generar otra copia aunque ya exista un resultado válido?", args.reprocesar
@@ -118,7 +135,7 @@ def choose(values: dict, args) -> tuple[str, dict]:
         print("  3      Máxima calidad · large-v3 (unos 3,1 GB)")
         print("  4      Reunión · small + turnos separados (experimental, sin cuenta)")
         print("  5      Personalizar modelo, idioma, formatos, voces y origen")
-        print("  M      Ver modelos        D  Diagnóstico        Q  Salir")
+        print("  M      Modelos    P  Vista previa    D  Diagnóstico    Q  Salir")
         selection = input("Elige una opción o pulsa Enter ").strip().lower()
         if not selection:
             return "transcribir", values
@@ -131,6 +148,9 @@ def choose(values: dict, args) -> tuple[str, dict]:
                 return "transcribir", _custom(values.copy(), args)
             except ValueError as error:
                 print(f"Revisa la selección. {error}")
+        elif selection == "p":
+            args.simular = True
+            return "transcribir", values
         elif selection == "d":
             return "doctor", values
         elif selection == "m":

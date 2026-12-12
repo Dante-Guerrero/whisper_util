@@ -75,6 +75,9 @@ jobs:
         os: [macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HF_HUB_DISABLE_XET: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,13 +88,13 @@ jobs:
       - name: Instalación, transcripción sintética y reanudación sin red en macOS
         if: runner.os == 'macOS'
         run: |
-          ./main.command install faster
-          ./main.command install faster
-          ./main.command descargar --modelo tiny --motor faster
+          ./main.command install faster --turnos
+          ./main.command install faster --turnos
+          ./main.command descargar --modelo tiny --motor faster --turnos
           say -o input/prueba.aiff "This is a local transcription test."
-          ./main.command --modelo tiny --motor faster --idioma en --sin-red --formatos txt,json
+          ./main.command --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
           test -s output/prueba.txt
-          ./main.command --modelo tiny --motor faster --idioma en --sin-red --formatos txt,json | grep 'Omitidos: 1'
+          ./main.command --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json | grep 'Omitidos: 1'
       - name: Preparar FFmpeg y voz de prueba en Windows
         if: runner.os == 'Windows'
         shell: powershell
@@ -114,14 +117,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          .\main.cmd install faster
+          .\main.cmd install faster --turnos
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .\main.cmd install faster
+          .\main.cmd install faster --turnos
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .\main.cmd descargar --modelo tiny --motor faster
+          .\main.cmd descargar --modelo tiny --motor faster --turnos
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .\main.cmd --modelo tiny --motor faster --idioma en --sin-red --formatos txt,json
+          .\main.cmd --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (!(Get-Item 'output\prueba.txt').Length) { throw 'Sin texto' }
-          $resume = .\main.cmd --modelo tiny --motor faster --idioma en --sin-red --formatos txt,json
+          $resume = .\main.cmd --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
           if ($LASTEXITCODE -or !($resume -match 'Omitidos: 1')) { throw 'Error al reanudar' }

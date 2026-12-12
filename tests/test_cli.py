@@ -333,3 +333,28 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(cli.main(["doctor", "--turnos", "--sin-red"]), 0)
             self.assertIn("WeSpeaker verificado", self.stdout.getvalue())
         self.assertFalse(self.output.exists())
+
+    def test_interactive_preview_suppresses_model_and_preferences(self):
+        (self.source / "a.wav").write_bytes(b"a")
+        with patch("builtins.input", return_value="p"):
+            self.assertEqual(cli.main(["--menu"]), 0)
+        self.assertIn("Previstos: 1", self.stdout.getvalue())
+        self.assertFalse(self.output.exists())
+        self.load.assert_not_called()
+
+    def test_pasted_paths_preserve_spaces_and_unicode(self):
+        a = self.source / "audio árabe.wav"
+        b = self.source / "segunda voz.wav"
+        for path in (a, b):
+            path.write_bytes(b"audio")
+        self.assertEqual(menu._dropped_paths(str(a)), [a])
+        self.assertEqual(menu._dropped_paths(f'"{a}" "{b}"'), [a, b])
+        if os.name != "nt":
+            self.assertEqual(menu._dropped_paths(str(a).replace(" ", "\\ ")), [a])
+
+    def test_recommend_local_tiny_when_base_missing(self):
+        with (
+            patch.object(menu, "available_memory", return_value=6 * 2**30),
+            patch.object(cli.engines, "cached_models", return_value=["tiny"]),
+        ):
+            self.assertEqual(menu.recommend("faster"), "tiny")
