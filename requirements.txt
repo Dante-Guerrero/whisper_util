@@ -1,2 +1,3 @@
-# Fecha de publicación fijada para que Windows y macOS instalen la misma versión.
+# Motor OpenAI. El intervalo permite conservar las compilaciones CUDA compatibles.
 openai-whisper==20250625
+torch>=2.13,<3
