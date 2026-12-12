@@ -1,0 +1,130 @@
+name: Verificación
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      real:
+        description: Ejecutar también la prueba con modelo tiny en Windows y macOS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+        python: ['3.11', '3.12']
+        include:
+          - os: macos-15-intel
+            python: '3.12'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    env:
+      PYTHONUTF8: '1'
+      PYTHONPATH: src
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Pruebas sin modelos y entorno virtual temporal
+        run: python -m unittest discover -s tests -v
+      - name: Calidad del código
+        if: matrix.os == 'macos-latest' && matrix.python == '3.12'
+        run: |
+          python -m pip install --only-binary=:all: ruff==0.17.7
+          ruff check src tests scripts
+          ruff format --check src tests scripts
+      - name: Lanzador macOS sin entorno ni modelos
+        if: runner.os == 'macOS'
+        run: |
+          bash -n main.command
+          bash -n scripts/install_whisper.sh
+          ./main.command --help
+          ./main.command --no-interactivo
+      - name: Lanzadores de Windows sin entorno ni modelos
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $null = [scriptblock]::Create((Get-Content -Raw scripts/install_whisper.ps1))
+          .\main.cmd --help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\main.cmd --no-interactivo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\scripts\transcribir_input.cmd --no-interactivo
+
+  modelo:
+    if: github.event_name == 'workflow_dispatch' && inputs.real
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HF_HUB_DISABLE_XET: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Instalación, transcripción sintética y reanudación sin red en macOS
+        if: runner.os == 'macOS'
+        run: |
+          ./main.command install faster --turnos
+          ./main.command install faster --turnos
+          ./main.command descargar --modelo tiny --motor faster --turnos
+          say -o input/prueba.aiff "This is a local transcription test."
+          ./main.command --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
+          test -s output/prueba.txt
+          ./main.command --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json | grep 'Omitidos: 1'
+      - name: Preparar FFmpeg y voz de prueba en Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          # Binario Gyan enlazado por ffmpeg.org y huella de Gyan.FFmpeg.Essentials en WinGet.
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'ffmpeg'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -OutFile $zip -Uri 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '60F467265B1E312373DBCD92200C2618A74850F98D3D078E94296BB3FA2047BA') { throw 'SHA-256 de FFmpeg incorrecto' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dest
+          (Get-ChildItem $dest -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          try {
+            $voice.SetOutputToWaveFile((Join-Path $PWD 'input\prueba.wav'))
+            $voice.Speak('This is a local transcription test.')
+          } finally { $voice.Dispose() }
+      - name: Instalación, transcripción sintética y reanudación sin red en Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\main.cmd install faster --turnos
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\main.cmd install faster --turnos
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\main.cmd descargar --modelo tiny --motor faster --turnos
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\main.cmd --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Get-Item 'output\prueba.txt').Length) { throw 'Sin texto' }
+          $resume = .\main.cmd --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
+          if ($LASTEXITCODE -or !($resume -match 'Omitidos: 1')) { throw 'Error al reanudar' }

@@ -1,0 +1,5 @@
+# Opcional para cualquiera de los dos motores en macOS arm64 y Windows x64.
+pyannote.audio==4.2.0
+torch>=2.13,<3
+torchaudio==2.11.1
+torchcodec==1.0.0

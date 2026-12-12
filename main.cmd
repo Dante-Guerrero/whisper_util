@@ -1,53 +1,75 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
+set "NoDefaultCurrentDirectoryInExePath=1"
+set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0"
+set "BOOT=%~dp0scripts\bootstrap.py"
+set "VENV_PY=%~dp0.venv\Scripts\python.exe"
+set "CHECK=import sys; sys.exit(not (sys.version_info[:2] in [(3,11),(3,12)] and sys.maxsize.bit_length()==63))"
+set "TRIED_WINGET="
+set "FLAGS="
 
-echo ============================================================
-echo WHISPER_UTIL - Transcripcion de audios en input
-echo ============================================================
-echo.
+if /i "%~1"=="repair" goto system
+set "PY=%VENV_PY%"
+if not exist "%PY%" goto system
+"%PY%" -I -c "%CHECK%" >nul 2>&1
+if not errorlevel 1 goto run
 
-cd /d "%~dp0"
+:system
+for %%P in (py.exe) do set "PY=%%~$PATH:P"
+if not defined PY goto direct
+set "FLAGS=-3.12"
+"%PY%" %FLAGS% -I -c "%CHECK%" >nul 2>&1
+if not errorlevel 1 goto run
+set "FLAGS=-3.11"
+"%PY%" %FLAGS% -I -c "%CHECK%" >nul 2>&1
+if not errorlevel 1 goto run
 
-if not exist ".venv\Scripts\python.exe" (
-    echo ERROR: No se encontro .venv\Scripts\python.exe
-    echo.
-    echo Primero ejecuta:
-    echo scripts\instalar_whisper.cmd
-    echo.
-    pause
-    exit /b 1
-)
+:direct
+set "FLAGS="
+for %%P in (python.exe) do set "PY=%%~$PATH:P"
+if not defined PY goto known
+if /i "%PY%"=="%VENV_PY%" goto known
+if /i "%PY%"=="%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe" goto known
+"%PY%" -I -c "%CHECK%" >nul 2>&1
+if not errorlevel 1 goto run
 
-where ffmpeg >nul 2>nul
-if errorlevel 1 (
-    echo ERROR: No se encontro FFmpeg en el PATH.
-    echo.
-    echo Ejecuta:
-    echo scripts\instalar_whisper.cmd
-    echo.
-    echo Si el instalador ya corrio, cierra VS Code completamente,
-    echo vuelve a abrirlo y prueba:
-    echo ffmpeg -version
-    echo.
-    pause
-    exit /b 1
-)
+:known
+set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+if not exist "%PY%" goto older
+"%PY%" -I -c "%CHECK%" >nul 2>&1
+if not errorlevel 1 goto run
+:older
+set "PY=%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
+if not exist "%PY%" goto missing
+"%PY%" -I -c "%CHECK%" >nul 2>&1
+if not errorlevel 1 goto run
 
-if not exist "input" mkdir "input"
-if not exist "output" mkdir "output"
+:missing
+if defined TRIED_WINGET goto error
+if /i "%~1"=="install" goto install
+if /i "%~1"=="repair" goto install
+if not "%~1"=="" goto error
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "exit [int]([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)"
+if errorlevel 1 goto error
+"%SystemRoot%\System32\choice.exe" /c SN /m "Falta Python. Instalar Python 3.12 con winget?"
+if errorlevel 3 goto error
+if errorlevel 2 exit /b 0
+if not errorlevel 1 exit /b 130
 
-".venv\Scripts\python.exe" "src\transcribir_whisper.py"
-set EXIT_CODE=%ERRORLEVEL%
+:install
+set "TRIED_WINGET=1"
+for %%P in (winget.exe) do set "WINGET=%%~$PATH:P"
+if not defined WINGET set "WINGET=%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe"
+if not exist "%WINGET%" goto error
+"%WINGET%" install --exact --id Python.Python.3.12 --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements
+if errorlevel 1 goto error
+goto system
 
-echo.
-echo ============================================================
-if %EXIT_CODE% equ 0 (
-    echo Proceso terminado correctamente.
-) else (
-    echo ERROR: El proceso termino con codigo %EXIT_CODE%.
-)
-echo ============================================================
-echo.
+:error
+echo Falta Python 3.11 o 3.12 de 64 bits. Instala Python desde https://www.python.org/downloads/windows/ y reabre la terminal. 1>&2
+echo Vuelve a ejecutar main.cmd install. 1>&2
+exit /b 1
 
-pause
-exit /b %EXIT_CODE%
+:run
+"%PY%" %FLAGS% -I -X utf8 "%BOOT%" %*
+exit /b %ERRORLEVEL%

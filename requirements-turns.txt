@@ -1,0 +1,4 @@
+# Agrupación local opcional. No requiere PyTorch ni token.
+kaldi-native-fbank==1.23.3
+onnxruntime>=1.23.2,<2
+huggingface-hub>=0.21,<3
