@@ -76,7 +76,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      HOMEBREW_NO_AUTO_UPDATE: "1"
+      PYTHONPATH: src
+      PYTHONUTF8: "1"
       HF_HUB_DISABLE_XET: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,23 +91,16 @@ jobs:
         run: |
           ./main.command install faster --turnos
           ./main.command install faster --turnos
+          .venv/bin/python -m unittest discover -s tests -p test_pyav.py -v
           ./main.command descargar --modelo tiny --motor faster --turnos
           say -o input/prueba.aiff "This is a local transcription test."
           ./main.command --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json
           test -s output/prueba.txt
           ./main.command --modelo tiny --motor faster --idioma en --sin-red --turnos --formatos txt,json | grep 'Omitidos: 1'
-      - name: Preparar FFmpeg y voz de prueba en Windows
+      - name: Generar voz sintética en Windows
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          # Binario Gyan enlazado por ffmpeg.org y huella de Gyan.FFmpeg.Essentials en WinGet.
-          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
-          $dest = Join-Path $env:RUNNER_TEMP 'ffmpeg'
-          $ProgressPreference = 'SilentlyContinue'
-          Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -OutFile $zip -Uri 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip'
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '60F467265B1E312373DBCD92200C2618A74850F98D3D078E94296BB3FA2047BA') { throw 'SHA-256 de FFmpeg incorrecto' }
-          Expand-Archive -LiteralPath $zip -DestinationPath $dest
-          (Get-ChildItem $dest -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Add-Type -AssemblyName System.Speech
           $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
           try {
@@ -120,6 +114,8 @@ jobs:
           .\main.cmd install faster --turnos
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           .\main.cmd install faster --turnos
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_pyav.py -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           .\main.cmd descargar --modelo tiny --motor faster --turnos
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

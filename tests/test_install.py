@@ -169,7 +169,7 @@ class InstallerTests(unittest.TestCase):
             install.assert_called_once_with("faster", False, False)
             self.assertEqual(run.call_args.args[0][0], self.python)
 
-    def test_missing_ffmpeg_keeps_existing_faster_engine(self):
+    def test_faster_uses_its_own_libraries_without_installing_ffmpeg(self):
         with (
             patch.object(bootstrap, "project_python", return_value=True),
             patch("importlib.util.find_spec", side_effect=[None, True]),
@@ -180,7 +180,7 @@ class InstallerTests(unittest.TestCase):
             patch("subprocess.run"),
         ):
             bootstrap.run([], interactive=True)
-            install.assert_called_once_with("faster", False, False)
+            install.assert_not_called()
 
     def test_launcher_preserves_arguments_working_directory_and_status(self):
         source = Path(__file__).resolve().parents[1]

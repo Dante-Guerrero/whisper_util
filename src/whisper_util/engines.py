@@ -131,7 +131,8 @@ def load_inference(options: Options) -> Callable[[Any], Transcript]:
     os.environ["PYANNOTE_METRICS_ENABLED"] = "0"
     if options.offline:
         os.environ["HF_HUB_OFFLINE"] = "1"
-    require_ffmpeg()
+    if options.engine == "openai":
+        require_ffmpeg()
     os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
     if options.group_turns:
         from .turns import load_turns
