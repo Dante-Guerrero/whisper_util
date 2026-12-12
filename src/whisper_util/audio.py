@@ -54,7 +54,7 @@ def _read_block(pipe: BinaryIO, length: int) -> bytes:
 
 def pcm_blocks(path: Path, channels: int = 1, block_minutes: int | None = None) -> Iterator[bytes]:
     """Lee de una única tubería, sin usar el disco ni cortar la entrada en silencio."""
-    ffmpeg = require_ffmpeg()
+    ffmpeg = find_ffmpeg()
     try:
         minutes = block_minutes or int(os.getenv("WHISPER_UTIL_MAX_MINUTES", "240"))
         if minutes <= 0:
@@ -66,30 +66,47 @@ def pcm_blocks(path: Path, channels: int = 1, block_minutes: int | None = None) 
     if not path.is_absolute() or path.drive.startswith("\\\\") or not path.is_file():
         raise ValueError("Se requiere un archivo local con ruta absoluta.")
     # Se excluyen listas HLS, concat y protocolos de red, aunque cambie la extensión.
-    command = [
-        ffmpeg,
-        "-nostdin",
-        "-v",
-        "error",
-        "-xerror",
-        "-protocol_whitelist",
-        "file",
-        "-format_whitelist",
+    formats = (
         "aac,aiff,amr,asf,avi,caf,flac,matroska,webm,mov,mp4,m4a,"
-        "3gp,3g2,mj2,mp3,mpeg,mpegts,ogg,wav",
-        "-threads",
-        "2",
-        "-i",
-        str(path),
-        "-map",
-        "0:a:0",
-        "-ar",
-        "16000",
-        "-c:a",
-        "pcm_s16le",
-        *(["-ac", "1", "-f", "s16le"] if channels == 1 else ["-f", "wav"]),
-        "pipe:1",
-    ]
+        "3gp,3g2,mj2,mp3,mpeg,mpegts,ogg,wav"
+    )
+    if not ffmpeg:
+        # faster-whisper ya trae libav. Se conservan los límites y el aislamiento del decodificador.
+        command = [
+            sys.executable,
+            "-I",
+            "-B",
+            "-X",
+            "utf8",
+            str(Path(__file__).with_name("av_decode.py")),
+            str(path),
+            str(channels),
+            formats,
+        ]
+    else:
+        command = [
+            ffmpeg,
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-protocol_whitelist",
+            "file",
+            "-format_whitelist",
+            formats,
+            "-threads",
+            "2",
+            "-i",
+            str(path),
+            "-map",
+            "0:a:0",
+            "-ar",
+            "16000",
+            "-c:a",
+            "pcm_s16le",
+            *(["-ac", "1", "-f", "s16le"] if channels == 1 else ["-f", "wav"]),
+            "pipe:1",
+        ]
     excluded = {"HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH", "FFREPORT"}
     env = {k: v for k, v in os.environ.items() if k.upper() not in excluded}
     with subprocess.Popen(
@@ -112,13 +129,18 @@ def pcm_blocks(path: Path, channels: int = 1, block_minutes: int | None = None) 
                     watchdog.cancel()
                     watchdog.join()
                 last = len(raw) < length
-                if last and (process.wait(timeout=10) or (not started and not raw)):
+                code = process.wait(timeout=10) if last else 0
+                if not ffmpeg and code == 2:
+                    raise ValueError(
+                        "Para usar --canales se necesita una pista estéreo con dos voces separadas."
+                    )
+                if code or (not started and not raw):
                     raise RuntimeError(
                         "FFmpeg no pudo leer el audio. Verifica el archivo y su pista de sonido."
                     )
                 if not raw:
                     return
-                if channels == 2:
+                if channels == 2 and ffmpeg:
                     raw = _stereo(raw)
                 if len(raw) > limit or (not block_minutes and not last):
                     raise ValueError(

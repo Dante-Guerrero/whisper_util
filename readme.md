@@ -14,13 +14,13 @@ Transcribe audio y vídeo en tu computadora. Puedes obtener texto, subtítulos y
 
 ### Windows
 
-El lanzador busca Python de 64 bits y FFmpeg. Puede instalar las herramientas que falten con [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) para el usuario actual. En Windows 10/11 x64 utiliza OpenAI Whisper con Enter o pulsa **F** en la primera instalación para usar faster-whisper. Se crea `.venv` junto al lanzador. No necesitas activar el entorno.
+El lanzador busca Python de 64 bits y, para OpenAI, FFmpeg. Puede instalar las herramientas que falten con [WinGet](https://learn.microsoft.com/windows/package-manager/winget/) para el usuario actual. En Windows 10/11 x64 utiliza OpenAI Whisper con Enter o pulsa **F** en la primera instalación para usar faster-whisper. Se crea `.venv` junto al lanzador. No necesitas activar el entorno.
 
-Si falta WinGet, instala [Python 3.12 de 64 bits](https://www.python.org/downloads/windows/) con el lanzador `py` y un [binario de FFmpeg](https://ffmpeg.org/download.html#build-windows). Añade su carpeta `bin` al PATH del usuario y vuelve a abrir la terminal. Si `python` abre Microsoft Store, prueba `py -3.12 --version`. El lanzador evita el alias conocido de Store.
+Si falta WinGet, instala [Python 3.12 de 64 bits](https://www.python.org/downloads/windows/) con el lanzador `py`. Para OpenAI también necesitas un [binario de FFmpeg](https://ffmpeg.org/download.html#build-windows). Añade su carpeta `bin` al PATH del usuario y vuelve a abrir la terminal. Si `python` abre Microsoft Store, prueba `py -3.12 --version`. El lanzador evita el alias conocido de Store.
 
 ### macOS
 
-Usa Python 3.12 y FFmpeg si ya están instalados. [Homebrew](https://brew.sh/es/) permite instalar lo que falte. En Apple Silicon puedes pulsar **F** para elegir faster-whisper. Los Mac Intel usan faster-whisper en CPU. Si macOS solicita autorización, comprueba la procedencia del código y sigue las [indicaciones de Apple](https://support.apple.com/es-es/102445). No desactives Gatekeeper.
+El lanzador reutiliza Python 3.11 o 3.12 y FFmpeg si ya están instalados. [Homebrew](https://brew.sh/es/) permite instalar lo que falte. En Apple Silicon puedes pulsar **F** para elegir faster-whisper. Los Mac Intel usan faster-whisper en CPU y pueden prescindir de Homebrew si ya tienen Python. Esta ruta evita las [compilaciones desde fuente en Intel](https://docs.brew.sh/Support-Tiers). Si macOS solicita autorización, comprueba la procedencia del código y sigue las [indicaciones de Apple](https://support.apple.com/es-es/102445). No desactives Gatekeeper.
 
 Si el ZIP perdió los permisos de ejecución, abre Terminal en la carpeta extraída y ejecuta una vez lo siguiente.
 
@@ -85,9 +85,9 @@ Instala solo el motor que necesitas. `install` conserva los paquetes ya presente
 | Windows con NVIDIA | `--dispositivo cuda` requiere controladores y bibliotecas compatibles con el motor. El instalador no modifica controladores. Consulta [PyTorch](https://pytorch.org/get-started/locally/) o [CTranslate2](https://opennmt.net/CTranslate2/installation.html). |
 | Mac Apple Silicon, macOS 14 o posterior | CPU con cualquiera de los motores. [MPS experimental](https://opennmt.net/CTranslate2/hardware_support.html) con `--motor faster --dispositivo mps`. |
 | Mac Intel, macOS 13 o posterior | faster-whisper en CPU. El instalador evita paquetes antiguos de PyTorch. |
-| Windows ARM64 nativo | Ruta experimental con faster-whisper. Puede requerir FFmpeg manual. |
+| Windows ARM64 nativo | Ruta experimental con faster-whisper. Se verificó la disponibilidad de paquetes binarios, queda pendiente probar en hardware ARM64. |
 
-El instalador admite CPython 3.11 y 3.12 de 64 bits. Los dos motores usan FFmpeg para leer solo pistas locales. `descargar` prepara la caché sin transcribir. Cada motor tiene sus propios pesos. `--sin-red` exige que los modelos necesarios estén en caché y `--con-red` permite prepararlos de nuevo. Las ubicaciones habituales son `~/.cache/whisper` y `~/.cache/huggingface/hub`. Se respetan `XDG_CACHE_HOME`, `HF_HOME` y `HF_HUB_CACHE` según corresponda.
+El instalador admite CPython 3.11 y 3.12 de 64 bits. Los dos motores usan FFmpeg para leer pistas locales. Si falta el ejecutable, faster-whisper utiliza las [bibliotecas incluidas en PyAV](https://pyav.org/docs/stable/overview/installation.html) en un proceso aislado. OpenAI y la instalación de pyannote requieren FFmpeg externo. `descargar` prepara la caché sin transcribir. Cada motor tiene sus propios pesos. `--sin-red` exige que los modelos necesarios estén en caché y `--con-red` permite prepararlos de nuevo. Las ubicaciones habituales son `~/.cache/whisper` y `~/.cache/huggingface/hub`. Se respetan `XDG_CACHE_HOME`, `HF_HOME` y `HF_HUB_CACHE` según corresponda.
 
 ### Varios interlocutores
 

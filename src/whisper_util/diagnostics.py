@@ -153,6 +153,8 @@ def doctor(inputs: list[Path], output: Path, options: Options, *, config_error: 
     version = probe([ffmpeg, "-version"], 5) if ffmpeg else None
     if version:
         print(version.splitlines()[0])
+    elif options.engine == "faster" and package_version("av"):
+        print("FFmpeg integrado en PyAV", package_version("av"))
     else:
         problem(f"Falta FFmpeg o no arranca. Ejecuta {install} y reinicia la terminal.")
     installed = engines.available_engines()

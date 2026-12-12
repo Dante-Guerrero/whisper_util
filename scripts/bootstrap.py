@@ -175,7 +175,8 @@ def install(engine: str, diarization: bool, repair: bool, turns: bool = False) -
             raise RuntimeError(
                 f"El entorno está incompleto o es incompatible. Ejecuta {LAUNCHER} repair {engine}."
             )
-        ensure_ffmpeg()
+        if engine == "openai" or diarization:
+            ensure_ffmpeg()
         if not VENV.exists():
             subprocess.run(
                 [sys.executable, "-I", "-m", "venv", VENV],
@@ -263,7 +264,7 @@ def run(args: list[str], interactive: bool) -> int:
 
     python = sys.executable
     current = installed_engine() if interactive else None
-    if interactive and (not current or not executable("ffmpeg")):
+    if interactive and (not current or (current == "openai" and not executable("ffmpeg"))):
         repair = VENV.exists() and not project_python()
         action = "Reparar con respaldo" if repair else "Instalar"
         engine = current or default_engine()
